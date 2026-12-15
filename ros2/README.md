@@ -1,0 +1,72 @@
+# ELBOT ROS 2 · 0.1.0 preview
+
+[Tiếng Việt](https://elbot.vn/vi/python-sdk/#ros2) · [English](https://elbot.vn/en/python-sdk/#ros2) · [Download](https://elbot.vn/downloads/elbot-ros2-0.1.0.zip)
+
+Use the ELBOT Python SDK 0.2.0 with ROS 2 Jazzy on Ubuntu 24.04. This workspace includes the elbot_driver node, the elbot_interfaces action and services, two launch files and tests. The simulator runs without a controller, a URDF or a display. Hardware validation is pending.
+
+## Build from source
+
+Start in this ros2 directory with ROS 2 Jazzy, colcon, pip and rosdep installed. Use a fresh workspace. The Python dependency directory stays outside the system Python installation.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+mkdir -p ~/elbot_ws/src
+cp -R elbot_interfaces elbot_driver ~/elbot_ws/src/
+cd ~/elbot_ws
+rosdep install --from-paths src --ignore-src -y
+python3 -m pip install --target "$HOME/elbot_ws/deps" elbot-robotics==0.2.0
+export PYTHONPATH="$HOME/elbot_ws/deps:$PYTHONPATH"
+colcon build --base-paths src
+source install/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+ros2 launch elbot_driver sim.launch.py
+```
+
+In another terminal, load the workspace and run the demo. The demo reads the simulated joints and sends an absolute J6 target of 47°. Hardware rejects its empty timestamp.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/elbot_ws/install/setup.bash
+export PYTHONPATH="$HOME/elbot_ws/deps:$PYTHONPATH"
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+ros2 run elbot_driver demo
+ros2 topic echo --once /elbot_sim/joint_states
+ros2 topic echo --once /elbot_sim/elbot/pose
+ros2 service call /elbot_sim/elbot/set_output elbot_interfaces/srv/SetOutput "{index: 3, value: 1}"
+ros2 service call /elbot_sim/elbot/get_outputs elbot_interfaces/srv/GetOutputs "{}"
+ros2 service call /elbot_sim/elbot/set_output elbot_interfaces/srv/SetOutput "{index: 3, value: 0}"
+ros2 action send_goal /elbot_sim/elbot/move elbot_interfaces/action/Move "{kind: 1, target: [0.455, 0.12, 0.30], speed: 0.01, acceleration: 0.05, jerk: 0.5}"
+```
+
+## Graph
+
+All names are relative. The demo launch adds the /elbot_sim namespace. Standalone driver defaults to the root namespace, simulated transport and read-only permissions.
+
+| Name | ROS type | Contract |
+| --- | --- | --- |
+| joint_states | sensor_msgs/msg/JointState | joint_1 through joint_6 in radians, controller convention |
+| elbot/pose | geometry_msgs/msg/PoseStamped | metres, XYZW quaternion, configurable frame_id (elbot_base) |
+| diagnostics | diagnostic_msgs/msg/DiagnosticArray | model, firmware, permissions, transport and M463 drive issues |
+| elbot/read_input | elbot_interfaces/srv/ReadInput | digital board 0–9 or tool 0–1, analog board 0–1. USB or simulator only |
+| elbot/get_outputs | elbot_interfaces/srv/GetOutputs | modes and raw values in channel order, board or tool |
+| elbot/set_output | elbot_interfaces/srv/SetOutput | mode 0 digital (0/1), 1 analog (0–255), 2 analog (0–65535). Digital board 0–7 or tool 0–1. Analog board 0–1 |
+| elbot/move | elbot_interfaces/action/Move | kind 0 absolute J1–J6 in radians, kind 1 absolute XYZ in metres at fixed orientation. Positive speed, acceleration and jerk in corresponding SI units |
+
+A state sample shares one timestamp. The driver polls while idle at rate_hz (default 5.0, range 0.5–20.0). Polling pauses during blocking SDK operations. Concurrent moves are rejected. Check success on services and both action status and verified on motion. The endpoint is checked by the SDK. The 30 s motion reply timeout and cancellation cannot guarantee standstill. Cancel requests use the SDK Motion:Stop exchange for an active move. A communication or motion error closes the session. Verify the machine before restarting. No automatic retry. Output readback verifies registers only, and disconnect does not clear loads.
+
+## Connect read-only
+
+Close all other clients first. Choose one command with the actual address. The driver never scans devices.
+
+```bash
+ros2 run elbot_driver driver --ros-args -p transport:=usb -p device:=/dev/ttyACM0
+ros2 run elbot_driver driver --ros-args -p transport:=ethernet -p host:=192.0.2.10 -p port:=23
+```
+
+Use a trusted, isolated machine and network. Local discovery alone is not access control. Check the model, firmware 1.00 build ba34c9f, frames, offsets, limits, payload, wiring, workspace, stopping distance and physical emergency stop before granting permissions. Each permission is off by default. Set expected_model to the exact controller model and explicitly enable allow_motion or allow_io at launch. Hardware Move and SetOutput require a nonzero stamp from a synchronized system clock, at most 500 ms old and never in the future. Populate it immediately before sending with a system-time ROS clock. The age check is not authentication. Never replay a request. Parameters are read-only at runtime. See the [hardware checklist](https://elbot.vn/en/python-sdk/#hardware).
+
+## Visualization and scope
+
+With the separately supplied elbot_s5_description package built and sourced, robot_state_publisher and RViz2 installed, keep sim.launch.py running and run `ros2 launch elbot_driver display_sim.launch.py`. Set the fixed frame to base_link. Do not start another joint state publisher. The CAD zero and directions require calibration before interpreting hardware poses. No hardware TF is inferred. The simulator keeps joint and pose registers independent, so use joint goals for RViz. This driver supports one endpoint at a time. It does not implement FollowJointTrajectory, MoveIt execution, ros2_control, network Jog or real-time streaming.
+
+Run `colcon test --packages-select elbot_driver --return-code-on-test-failure` and `colcon test-result --verbose` in the sourced workspace. Graph tests use isolated namespaces and a localhost TCP fixture.

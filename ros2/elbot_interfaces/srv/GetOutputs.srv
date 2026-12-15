@@ -1,0 +1,6 @@
+bool tool
+---
+bool success
+string[] modes
+uint16[] values
+string message

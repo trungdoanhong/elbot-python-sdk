@@ -1,0 +1,12 @@
+uint8 DIGITAL=0
+uint8 ANALOG8=1
+uint8 ANALOG16=2
+uint8 mode
+uint8 index
+bool tool
+uint16 value
+builtin_interfaces/Time stamp
+---
+bool success
+uint16 value
+string message

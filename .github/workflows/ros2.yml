@@ -1,0 +1,35 @@
+name: ROS 2 Jazzy
+on:
+  push:
+    branches: [main]
+    paths: ['ros2/**', '.github/workflows/ros2.yml']
+  pull_request:
+    paths: ['ros2/**', '.github/workflows/ros2.yml']
+permissions:
+  contents: read
+jobs:
+  jazzy:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    env:
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends python3-pip python3-pytest ros-jazzy-diagnostic-msgs
+          python3 -m pip install --target /tmp/elbot_deps elbot-robotics==0.2.0
+          source /opt/ros/jazzy/setup.bash
+          export PYTHONPATH="/tmp/elbot_deps:$PYTHONPATH"
+          mkdir /tmp/elbot_ws
+          cp -R ros2 /tmp/elbot_ws/src
+          cd /tmp/elbot_ws
+          colcon build
+          source install/setup.bash
+          colcon test --packages-select elbot_driver --return-code-on-test-failure
+          colcon test-result --verbose

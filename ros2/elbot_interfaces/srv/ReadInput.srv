@@ -1,0 +1,7 @@
+uint8 index
+bool tool
+bool analog
+---
+bool success
+uint16 value
+string message

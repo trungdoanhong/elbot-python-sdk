@@ -87,6 +87,10 @@ Hardware requires `allow_motion=True`, the verified `expected_model` and a new `
 
 The SDK renews at roughly 100 ms intervals. Firmware begins braking after more than 350 ms without a heartbeat. Success requires a USER stop, IDLE, settled state and a fresh drive check. After an exception, verify standstill locally. Do not resume automatically. Neither the SDK nor a network connection provides an emergency stop.
 
+## ROS 2 Jazzy
+
+See [ROS 2 setup and examples](ros2/README.md) to publish joints, pose and diagnostics, use I/O services and send individual motion goals. The ROS workspace builds separately with colcon and uses the SDK from PyPI.
+
 ## Examples and tests
 
 [Nine scripts](https://github.com/trungdoanhong/elbot-python-sdk/tree/main/examples) cover simulation, USB, inputs, linear motion, joint motion rejected targets, Jog, output control and Ethernet.

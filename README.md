@@ -89,7 +89,11 @@ The SDK renews at roughly 100 ms intervals. Firmware begins braking after more t
 
 ## ROS 2 Jazzy
 
-See [ROS 2 setup and examples](ros2/README.md) to publish joints, pose and diagnostics, use I/O services and send individual motion goals. The ROS workspace builds separately with colcon and uses the SDK from PyPI.
+**ELBOT ROS 2 0.2.0 preview has been tested in simulation only. It has not been tested on a physical robot.**
+
+The [ROS 2 workspace](ros2/README.md) includes the single-goal driver and a separate S-5 simulation for MoveIt 2, ros2_control and RViz2. The basic simulator needs no CAD files. The MoveIt examples require the separately supplied S-5 model. Installing the Python SDK from PyPI does not install the ROS workspace.
+
+[MoveIt guide in English](ros2/elbot_s5_moveit_config/README.en.md) · [Hướng dẫn tiếng Việt](ros2/elbot_s5_moveit_config/README.md)
 
 ## Examples and tests
 

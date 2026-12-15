@@ -1,10 +1,23 @@
-# ELBOT ROS 2 · 0.1.0 preview
+# ELBOT ROS 2 · 0.2.0 preview
 
-[Tiếng Việt](https://elbot.vn/vi/python-sdk/#ros2) · [English](https://elbot.vn/en/python-sdk/#ros2) · [Download](https://elbot.vn/downloads/elbot-ros2-0.1.0.zip)
+**Tested in simulation only. This release has not been validated on a physical ELBOT robot.**
 
-Use the ELBOT Python SDK 0.2.0 with ROS 2 Jazzy on Ubuntu 24.04. This workspace includes the elbot_driver node, the elbot_interfaces action and services, two launch files and tests. The simulator runs without a controller, a URDF or a display. Hardware validation is pending.
+**Bản này mới được kiểm thử trong mô phỏng, chưa được thử trên robot ELBOT thật.**
 
-## Build from source
+[Tiếng Việt](https://elbot.vn/vi/python-sdk/#ros2) · [English](https://elbot.vn/en/python-sdk/#ros2) · [Download ROS 2 workspace](https://elbot.vn/downloads/elbot-ros2-0.2.0.zip)
+
+## Choose a simulator
+
+| Goal | Package | Requirements |
+| --- | --- | --- |
+| Test topics, I/O and single motion goals | `elbot_driver` and `elbot_interfaces` | ROS 2 Jazzy, Python SDK 0.2.0. No model or display required. |
+| Plan collision-free paths and run a virtual pick and place | [elbot_s5_moveit_config](elbot_s5_moveit_config/README.en.md) | MoveIt 2, ros2_control and the separately supplied [S-5 URDF package](https://elbot.vn/en/buy/urdf/). RViz2 is optional. |
+
+**New in this workspace** · [MoveIt setup and examples](elbot_s5_moveit_config/README.en.md) · [Hướng dẫn MoveIt bằng tiếng Việt](elbot_s5_moveit_config/README.md)
+
+The MoveIt example uses a mock controller and a virtual attachment. There is no trajectory bridge to the hardware driver. Run the two simulators separately. The workspace tag is `ros2-0.2.0`. The existing driver and interface packages retain their 0.1.0 versions.
+
+## Basic simulator
 
 Start in this ros2 directory with ROS 2 Jazzy, colcon, pip and rosdep installed. Use a fresh workspace. The Python dependency directory stays outside the system Python installation.
 
@@ -67,6 +80,6 @@ Use a trusted, isolated machine and network. Local discovery alone is not access
 
 ## Visualization and scope
 
-With the separately supplied elbot_s5_description package built and sourced, robot_state_publisher and RViz2 installed, keep sim.launch.py running and run `ros2 launch elbot_driver display_sim.launch.py`. Set the fixed frame to base_link. Do not start another joint state publisher. The CAD zero and directions require calibration before interpreting hardware poses. No hardware TF is inferred. The simulator keeps joint and pose registers independent, so use joint goals for RViz. This driver supports one endpoint at a time. It does not implement FollowJointTrajectory, MoveIt execution, ros2_control, network Jog or real-time streaming.
+With the separately supplied elbot_s5_description package built and sourced, robot_state_publisher and RViz2 installed, keep sim.launch.py running and run `ros2 launch elbot_driver display_sim.launch.py`. Set the fixed frame to base_link. Do not start another joint state publisher. The CAD zero and directions require calibration before interpreting hardware poses. No hardware TF is inferred. The simulator keeps joint and pose registers independent, so use joint goals for RViz. The single-goal driver supports one endpoint at a time. It does not implement FollowJointTrajectory, MoveIt execution, ros2_control, network Jog or real-time streaming.
 
 Run `colcon test --packages-select elbot_driver --return-code-on-test-failure` and `colcon test-result --verbose` in the sourced workspace. Graph tests use isolated namespaces and a localhost TCP fixture.

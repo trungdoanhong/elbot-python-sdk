@@ -1,0 +1,38 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.1
+    - Class: moveit_rviz_plugin/MotionPlanning
+      Name: MotionPlanning
+      Enabled: true
+      Robot Description: robot_description
+      Planning Request:
+        Planning Group: arm
+        Query Start State: false
+        Query Goal State: false
+      Scene Robot:
+        Robot Alpha: 1
+        Show Robot Visual: true
+      Planned Path:
+        Trajectory Topic: /display_planned_path
+  Global Options:
+    Fixed Frame: base_link
+    Background Color: 48; 52; 58
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.05
+      Pitch: 0.32
+      Yaw: 1.12
+      Focal Point: {X: -0.3, Y: 0.0, Z: 0.5}
+Window Geometry:
+  Width: 1440
+  Height: 960
+  X: 0
+  Y: 0

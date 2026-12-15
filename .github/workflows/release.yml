@@ -51,6 +51,9 @@ jobs:
           python -m pip check
           python -I -m unittest discover -s tests -v
           python -I examples/01_simulate.py
+          python -I examples/07_jog.py
+          python -I examples/08_outputs.py
+          python -I examples/09_ethernet.py
           python -I - <<'PY'
           import os
           from importlib.metadata import version

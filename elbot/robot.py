@@ -1,25 +1,30 @@
-"""Single-owner synchronous USB client."""
+"""Single-owner synchronous USB and Ethernet client."""
 import math
+from typing import Tuple
 import os
 import re
 import time
 from contextlib import contextmanager
 from threading import Lock
 
-from ._protocol import (ElbotError, ReplyTimeout, MotionError, State, Motors,
+from . import _jog
+from ._ethernet import Ethernet
+from ._protocol import (Output, ElbotError, ReplyTimeout, MotionError, State, Motors,
                         motors, number, pair, rotation_error, vector)
 from ._sim import Simulator
 
 
 class Robot:
-    def __init__(self, port: str, *, allow_motion=False, expected_model=None):
+    def __init__(self, port: str, *, allow_motion=False, allow_io=False, expected_model=None):
         if not isinstance(port, str) or not port.strip():
             raise ValueError('Specify a serial port')
-        if type(allow_motion) is not bool:
-            raise ValueError('allow_motion must be a bool')
-        if allow_motion and (not isinstance(expected_model, str) or not expected_model.strip()):
-            raise ValueError('Specify expected_model for motion')
+        if type(allow_motion) is not bool or type(allow_io) is not bool:
+            raise ValueError('allow_motion and allow_io must be bools')
+        if (allow_motion or allow_io) and (not isinstance(expected_model, str) or not expected_model.strip()):
+            raise ValueError('Specify expected_model for motion or I/O writes')
         self._port = port
+        self._tcp = None
+        self._allow_io = allow_io
         self._allow_motion = allow_motion
         self._expected = expected_model
         self._simulation = False
@@ -29,8 +34,21 @@ class Robot:
 
     @classmethod
     def simulated(cls):
-        robot = cls('offline', allow_motion=True, expected_model='ELBOT-SIM')
+        robot = cls('offline', allow_motion=True, allow_io=True, expected_model='ELBOT-SIM')
         robot._simulation = True
+        return robot
+
+    @classmethod
+    def ethernet(cls, host: str, port: int = 23, *, allow_motion=False, allow_io=False,
+                 expected_model=None):
+        """Connect via the native ASCII TCP server on a trusted controller LAN."""
+        if not isinstance(host, str) or not host or any(c.isspace() or c in '/\\\x00' for c in host):
+            raise ValueError('Specify a TCP host')
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError('Invalid TCP port')
+        robot = cls(host, allow_motion=allow_motion, allow_io=allow_io,
+                    expected_model=expected_model)
+        robot._tcp = (host, port)
         return robot
 
     @staticmethod
@@ -75,10 +93,12 @@ class Robot:
             self.model = self.firmware = None
             if self._simulation:
                 self._io = Simulator()
+            elif self._tcp:
+                self._io = Ethernet(*self._tcp)
             else:
                 import serial
                 options = {'exclusive': True} if os.name == 'posix' else {}
-                self._io = serial.Serial(self._port, 115200, timeout=.05, write_timeout=1, **options)
+                self._io = serial.Serial(self._port, 115200, timeout=.025, write_timeout=.2, **options)
             self._request('IsElbot', 'YesElbot')
             self._request('FirmwareVersion', 'FirmwareVersion:1.00')
             self.firmware = '1.00'
@@ -92,7 +112,7 @@ class Robot:
         if len(frame) > 256 or self._io.write(frame) != len(frame):
             raise ElbotError('Incomplete write')
 
-    def _lines(self, command, timeout=3, cancel=None):
+    def _lines(self, command, timeout=3, cancel=None, tick=None):
         if cancel is not None and cancel.is_set():
             raise MotionError('Cancelled before sending')
         self._write(command)
@@ -100,6 +120,8 @@ class Robot:
         buf = bytearray()
         stopping = False
         while time.monotonic() < deadline:
+            if tick is not None:
+                tick()
             if not stopping and cancel is not None and cancel.is_set():
                 self._write('Motion:Stop')
                 stopping = True
@@ -114,8 +136,10 @@ class Robot:
             buf.clear()
             if not line:
                 continue
+            if tick is None and line.startswith('Jog:Rejected'):
+                raise MotionError(line)
             if line.startswith(('Unknown:', 'Delta:', 'DriveFault:', 'DriveRecoverFail:',
-                                'SERVO:ERROR', 'Jog:Rejected')):
+                                'SERVO:ERROR')):
                 raise ElbotError(line)
             if stopping:
                 if line == 'Motion:Stopped':
@@ -190,6 +214,8 @@ class Robot:
         if type(tool) is not bool or type(index) is not int or not 0 <= index < (2 if tool else 10):
             raise ValueError('Invalid digital input')
         with self._session():
+            if self._tcp:
+                raise ElbotError('M7 input reports require USB on this firmware')
             channel = ('TI' if tool else 'I') + str(index)
             return self._request(f'M7 I{index} T{int(tool)}', channel + ' V[01]').endswith('1')
 
@@ -197,11 +223,96 @@ class Robot:
         if type(index) is not int or index not in (0, 1):
             raise ValueError('Expected analog input 0 or 1')
         with self._session():
+            if self._tcp:
+                raise ElbotError('M7 input reports require USB on this firmware')
             line = self._request(f'M7 A{index} T0', f'A{index} V[0-9]{{1,4}}')
             raw = int(line.split(' V')[1])
             if raw > 4095:
                 raise ElbotError('Invalid ADC sample')
             return raw
+
+    def _outputs(self, tool):
+        prefix = 'TD' if tool else 'D'
+        result = []
+        for line in self._lines(f'M10 T{int(tool)}'):
+            if re.fullmatch(r'(TI|I|A)\d+ V\d+', line):
+                continue
+            index = len(result)
+            match = re.fullmatch(f'{prefix}{index}:(Digital|Analog|Analog16):([0-9]{{1,5}})', line)
+            if not match:
+                raise ElbotError('Unexpected output report: ' + line)
+            mode, raw = match.groups()
+            maximum = {'Digital': 1, 'Analog': 255, 'Analog16': 65535}[mode]
+            if int(raw) > maximum or (mode != 'Digital' and (tool or index >= 2)):
+                raise ElbotError('Invalid output register: ' + line)
+            result.append(Output(mode, int(raw)))
+            if len(result) == (2 if tool else 8):
+                return tuple(result)
+
+    def get_outputs(self, *, tool=False) -> Tuple[Output, ...]:
+        """Read M10 in channel order. This does not sense physical loads."""
+        if type(tool) is not bool:
+            raise ValueError('tool must be a bool')
+        with self._session():
+            return self._outputs(tool)
+
+    def _set_output(self, command, tool, index, expected):
+        if not self._allow_io:
+            raise ElbotError('Output writes require allow_io=True')
+        with self._session():
+            self._check_drives()
+            self._request(command, 'Ok')
+            actual = self._outputs(tool)[index]
+            if actual != expected:
+                raise ElbotError(f'Output readback mismatch: expected {expected}, got {actual}')
+            return actual
+
+    def write_output(self, index: int, on: bool, *, tool=False) -> Output:
+        """Set a board or tool digital output and verify its register."""
+        if type(tool) is not bool or type(index) is not int or not 0 <= index < (2 if tool else 8):
+            raise ValueError('Invalid digital output')
+        if type(on) is not bool:
+            raise ValueError('on must be a bool')
+        return self._set_output(f'M3 D{index} W{int(on)} T{int(tool)}', tool, index,
+                                Output('Digital', int(on)))
+
+    def write_analog(self, index: int, value: int, *, bits=8) -> Output:
+        """Write a raw board P0/P1 count and verify M10 slot 0/1."""
+        if type(index) is not int or index not in (0, 1):
+            raise ValueError('Expected analog output 0 or 1')
+        if type(bits) is not int or bits not in (8, 16):
+            raise ValueError('Expected 8 or 16 bits')
+        if type(value) is not int or not 0 <= value < (1 << bits):
+            raise ValueError('Invalid analog output value')
+        code, mode = ('M3', 'Analog') if bits == 8 else ('M4', 'Analog16')
+        return self._set_output(f'{code} P{index} W{value} T0', False, index, Output(mode, value))
+
+    def jog_joint(self, joint: int, velocity, *, duration, hold=None, cancel=None) -> State:
+        """Jog J1..J6 in signed degrees/s for up to 2 s. Set cancel to stop early."""
+        return self._run_jog(_jog.start_command(True, joint, velocity, None), duration, hold, cancel)
+
+    def jog_cartesian(self, axis: str, velocity, *, duration, frame='base', hold=None, cancel=None) -> State:
+        """Single axis in base or tool frame. XYZ in mm/s, ABC in degrees/s."""
+        return self._run_jog(_jog.start_command(False, axis, velocity, frame), duration, hold, cancel)
+
+    def _run_jog(self, command, duration, hold, cancel):
+        if hold is not None and not isinstance(hold, _jog.JogHold):
+            raise ValueError('Expected a JogHold')
+        if not self._allow_motion:
+            raise MotionError('Motion requires allow_motion=True')
+        if hold is None and not self._simulation:
+            raise MotionError('Hardware Jog requires a JogHold')
+        if type(duration) not in (int, float) or not .05 <= duration <= 2:
+            raise ValueError('Jog duration must be 0.05 to 2 seconds')
+        with self._session():
+            self._check_drives()
+            self._state(True)
+            self._request('Jog:State', 'Jog:State IDLE')
+            _jog.run(self, command, duration, cancel, hold)
+            self._request('Jog:State', 'Jog:State IDLE')
+            after = self._state(True)
+            self._check_drives()
+            return after
 
     def move_linear(self, xyz, *, speed, acceleration, jerk, timeout=30, cancel=None) -> State:
         """Absolute XYZ in mm, hold tool orientation. Zero offsets required."""

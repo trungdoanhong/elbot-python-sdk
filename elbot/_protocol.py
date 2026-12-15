@@ -18,6 +18,13 @@ class MotionError(ElbotError):
 
 
 @dataclass(frozen=True)
+class Output:
+    """One M10 register. Values are raw controller counts."""
+    mode: str
+    value: int
+
+
+@dataclass(frozen=True)
 class State:
     joints: Tuple[float, ...]
     pose: Tuple[float, ...]

@@ -9,13 +9,13 @@ Use Python to read an ELBOT six-axis controller over USB, inspect drive and inpu
 
 ## Install
 
-Use Python 3.9+ in a fresh virtual environment. Install from this checkout:
+Use Python 3.9+ in a fresh virtual environment. Install from [PyPI](https://pypi.org/project/elbot-robotics/):
 
 ```sh
-python -m pip install .
+python -m pip install elbot-robotics
 ```
 
-You can also install the [wheel from ELBOT](https://elbot.vn/en/python-sdk/#install). The distribution name is `elbot-robotics`. Import it as `elbot`.
+To install from this checkout, run `python -m pip install .` in the repository root. You can also install the [wheel from ELBOT](https://elbot.vn/en/python-sdk/#install). The distribution name is `elbot-robotics`. Import it as `elbot`.
 
 ## Try it without hardware
 

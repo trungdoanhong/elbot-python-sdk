@@ -91,6 +91,8 @@ The SDK renews at roughly 100 ms intervals. Firmware begins braking after more t
 
 **ELBOT ROS 2 0.2.0 preview has been tested in simulation only. It has not been tested on a physical robot.**
 
+[Run your first ROS 2 simulation](ros2/README.md#first-run-with-docker) · [Chạy mô phỏng lần đầu](ros2/README.vi.md)
+
 The [ROS 2 workspace](ros2/README.md) includes the single-goal driver and a separate S-5 simulation for MoveIt 2, ros2_control and RViz2. The basic simulator needs no CAD files. The MoveIt examples require the separately supplied S-5 model. Installing the Python SDK from PyPI does not install the ROS workspace.
 
 [MoveIt guide in English](ros2/elbot_s5_moveit_config/README.en.md) · [Hướng dẫn tiếng Việt](ros2/elbot_s5_moveit_config/README.md)

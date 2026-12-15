@@ -6,6 +6,8 @@
 
 [Tiếng Việt](https://elbot.vn/vi/python-sdk/#ros2) · [English](https://elbot.vn/en/python-sdk/#ros2) · [Download ROS 2 workspace](https://elbot.vn/downloads/elbot-ros2-0.2.0.zip)
 
+[Hướng dẫn chạy lần đầu bằng tiếng Việt](README.vi.md)
+
 ## Choose a simulator
 
 | Goal | Package | Requirements |
@@ -17,9 +19,60 @@
 
 The MoveIt example uses a mock controller and a virtual attachment. There is no trajectory bridge to the hardware driver. Run the two simulators separately. The workspace tag is `ros2-0.2.0`. The existing driver and interface packages retain their 0.1.0 versions.
 
-## Basic simulator
+## First run with Docker
 
-Start in this ros2 directory with ROS 2 Jazzy, colcon, pip and rosdep installed. Use a fresh workspace. The Python dependency directory stays outside the system Python installation.
+Use a terminal with Bash, Git and a running Docker engine for Linux containers. On Windows use a WSL2 terminal with Docker integration. Start in a directory where `elbot-python-sdk` does not already exist. If you have a current checkout, start in its root and skip the first two lines.
+
+```bash
+git clone --depth 1 https://github.com/trungdoanhong/elbot-python-sdk.git
+cd elbot-python-sdk
+docker pull ros:jazzy-ros-base
+bash ros2/quickstart.sh
+```
+
+The first download needs internet access. Skip the pull if you already have the image. The helper uses the SDK source from the repository and builds two ROS packages in a new container. It mounts the source read-only and disables external networking. You do not need a physical robot, a model, ROS or pip on the host. This is a terminal demo. No 3D window opens.
+
+Expected output after the build
+
+```text
+ELBOT-SIM | 6 joints | simulation only
+Simulated J6 = 47.00 deg
+A0 = 2048 | D3 = 1 -> 0
+X = 0.455 m | verified
+PASS ELBOT ROS 2 basic simulation
+```
+
+The container exits automatically. For an interactive session, run the following command from the same repository root.
+
+```bash
+bash ros2/quickstart.sh --shell
+```
+
+Wait for the `bash` prompt after the check. Run these commands **inside that prompt**. The sixth position is approximately 0.8203 rad (47°). D3 is the fourth element in the output array. Send a new X goal and check the pose. The basic simulator stores joint angles and XYZ independently.
+
+```bash
+ros2 topic echo --once /elbot_sim/joint_states
+ros2 service call /elbot_sim/elbot/get_outputs elbot_interfaces/srv/GetOutputs "{}"
+ros2 action send_goal /elbot_sim/elbot/move elbot_interfaces/action/Move "{kind: 1, target: [0.460, 0.12, 0.30], speed: 0.01, acceleration: 0.05, jerk: 0.5}"
+ros2 topic echo --once /elbot_sim/elbot/pose
+exit
+```
+
+Look for `SUCCEEDED`, `verified: true` and `x: 0.46`. Use `exit` to close the session. A new run builds a clean workspace. To see the Python client, read [quick_check.py](quick_check.py). For a 3D simulation, see the [MoveIt guide](elbot_s5_moveit_config/README.en.md). It requires a separately supplied model.
+
+### If the first run fails
+
+| Symptom | What to check |
+| --- | --- |
+| Missing script or SDK | Use the full GitHub repository on the main branch. The older ROS-only 0.2.0 ZIP and tag predate this helper. |
+| Cannot contact Docker | Start Docker and check that `docker info` succeeds in the same terminal. |
+| Image missing | Run `docker pull ros:jazzy-ros-base` once before starting the offline container. |
+| No topics in a second terminal | Use the prompt provided by `--shell`. The container is isolated from host ROS nodes. |
+| Missing pip or unzip in the base image | Run the helper from the host repository. It needs neither tool in the container. |
+
+## Native Ubuntu setup for the basic simulator
+
+Use a fresh Bash session on Ubuntu 24.04 with ROS 2 Jazzy, colcon, pip and initialized, updated rosdep. Start in the ros2 directory of this repository or the extracted root of the ROS-only ZIP. Use a fresh workspace. The Python dependency directory stays outside the system Python installation.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -35,7 +88,7 @@ export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 ros2 launch elbot_driver sim.launch.py
 ```
 
-In another terminal, load the workspace and run the demo. The demo reads the simulated joints and sends an absolute J6 target of 47°. Hardware rejects its empty timestamp.
+Keep the first terminal open and wait for ELBOT-SIM. In another terminal on the same host, load the workspace and run the demo. The demo reads the simulated joints and sends an absolute J6 target of 47°. Hardware rejects its empty timestamp.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -50,6 +103,8 @@ ros2 service call /elbot_sim/elbot/get_outputs elbot_interfaces/srv/GetOutputs "
 ros2 service call /elbot_sim/elbot/set_output elbot_interfaces/srv/SetOutput "{index: 3, value: 0}"
 ros2 action send_goal /elbot_sim/elbot/move elbot_interfaces/action/Move "{kind: 1, target: [0.455, 0.12, 0.30], speed: 0.01, acceleration: 0.05, jerk: 0.5}"
 ```
+
+Stop the launch with Ctrl+C. If the driver reports `No module named elbot`, confirm `python3 -c "import elbot"` works after exporting PYTHONPATH. If `elbot_driver` cannot be found, source the workspace in both terminals.
 
 ## Graph
 
